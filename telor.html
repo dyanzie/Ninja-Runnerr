@@ -1,0 +1,1579 @@
+```html
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>Kage Runner Mobile - Ninja Rooftop Jump</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700;900&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    <style>
+        /* Reset penuh & Kunci layar mobile agar tidak scroll/zoom */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            touch-action: none;
+        }
+
+        html, body {
+            width: 100vw;
+            height: 100vh;
+            height: 100dvh; /* Dynamic viewport height untuk browser HP */
+            overflow: hidden;
+            background-color: #070b14;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            color: #f8fafc;
+            position: fixed;
+            inset: 0;
+        }
+
+        /* Kanvas Utama Layar Penuh */
+        #gameCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            height: 100dvh;
+        }
+
+        /* HUD Atas (Skor & Audio) dengan dukungan Safe Area Notch HP */
+        .hud-top {
+            position: fixed;
+            top: max(14px, env(safe-area-inset-top));
+            left: max(16px, env(safe-area-inset-left));
+            right: max(16px, env(safe-area-inset-right));
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 20;
+            pointer-events: none;
+        }
+
+        .score-pill {
+            display: flex;
+            gap: 16px;
+            background: rgba(15, 23, 42, 0.72);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            padding: 8px 16px;
+            border-radius: 999px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+        }
+
+        .score-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .score-label {
+            font-size: 0.65rem;
+            text-transform: uppercase;
+            letter-spacing: 1.2px;
+            color: #94a3b8;
+            font-weight: 700;
+        }
+
+        .score-val {
+            font-size: 1.15rem;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+            color: #f8fafc;
+            line-height: 1.1;
+        }
+
+        .score-val.best {
+            color: #fbbf24;
+        }
+
+        .btn-icon {
+            pointer-events: auto;
+            width: 46px;
+            height: 46px;
+            border-radius: 50%;
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            color: #f8fafc;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+            transition: transform 0.12s ease, background 0.15s ease;
+        }
+
+        .btn-icon:active {
+            transform: scale(0.9);
+            background: rgba(239, 68, 68, 0.85);
+        }
+
+        /* Zona Sentuh Layar Penuh (Kiri = Slide, Kanan = Lompat) */
+        .touch-zones {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            z-index: 10;
+        }
+
+        .zone-left, .zone-right {
+            flex: 1;
+            height: 100%;
+            position: relative;
+        }
+
+        /* Tombol Visual Ramah Ibu Jari di Pojok Bawah */
+        .thumb-controls {
+            position: fixed;
+            bottom: max(18px, env(safe-area-inset-bottom));
+            left: max(18px, env(safe-area-inset-left));
+            right: max(18px, env(safe-area-inset-right));
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            z-index: 15;
+            pointer-events: none;
+        }
+
+        .thumb-btn {
+            pointer-events: auto;
+            width: 84px;
+            height: 84px;
+            border-radius: 26px;
+            background: rgba(15, 23, 42, 0.62);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 2px solid rgba(255, 255, 255, 0.22);
+            color: #f8fafc;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+            transition: transform 0.08s ease, background 0.1s ease, border-color 0.1s ease;
+        }
+
+        .thumb-btn span {
+            font-size: 0.72rem;
+            font-weight: 800;
+            letter-spacing: 0.8px;
+            text-transform: uppercase;
+        }
+
+        .thumb-btn.active {
+            transform: scale(0.91);
+            background: rgba(239, 68, 68, 0.78);
+            border-color: #fca5a5;
+            box-shadow: 0 0 20px rgba(239, 68, 68, 0.6);
+        }
+
+        /* Overlay Start & Game Over Ramah Jari */
+        .overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(7, 11, 20, 0.82);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            text-align: center;
+            z-index: 30;
+            transition: opacity 0.25s ease;
+        }
+
+        .overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .title-main {
+            font-family: 'Cinzel Decorative', cursive;
+            font-size: clamp(2.1rem, 7vw, 3.6rem);
+            font-weight: 900;
+            color: #ffffff;
+            text-shadow: 0 4px 24px rgba(239, 68, 68, 0.85);
+            margin-bottom: 10px;
+            letter-spacing: 2px;
+        }
+
+        .guide-cards {
+            display: flex;
+            gap: 12px;
+            margin: 14px 0 24px;
+            max-width: 440px;
+            width: 100%;
+        }
+
+        .guide-card {
+            flex: 1;
+            background: rgba(30, 41, 59, 0.78);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 16px;
+            padding: 12px 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .guide-card strong {
+            color: #fbbf24;
+            font-size: 0.85rem;
+            text-transform: uppercase;
+        }
+
+        .guide-card p {
+            color: #cbd5e1;
+            font-size: 0.76rem;
+            line-height: 1.35;
+        }
+
+        .stat-summary {
+            display: flex;
+            gap: 24px;
+            background: rgba(30, 41, 59, 0.85);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            padding: 14px 28px;
+            border-radius: 18px;
+            margin: 14px 0 24px;
+        }
+
+        .stat-col {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .stat-col small {
+            font-size: 0.72rem;
+            color: #94a3b8;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .stat-col b {
+            font-size: 1.75rem;
+            font-weight: 800;
+            color: #f8fafc;
+        }
+
+        .btn-cta {
+            background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
+            color: #ffffff;
+            border: none;
+            padding: 18px 46px;
+            min-width: 220px;
+            font-size: 1.2rem;
+            font-weight: 800;
+            border-radius: 999px;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            box-shadow: 0 12px 28px rgba(239, 68, 68, 0.55), inset 0 2px 3px rgba(255, 255, 255, 0.35);
+            transition: transform 0.12s ease;
+        }
+
+        .btn-cta:active {
+            transform: scale(0.94);
+        }
+
+        /* Penyesuaian Layar Landscape HP Pendek */
+        @media (max-height: 440px) {
+            .thumb-btn {
+                width: 70px;
+                height: 70px;
+                border-radius: 20px;
+            }
+            .title-main {
+                font-size: 1.8rem;
+                margin-bottom: 4px;
+            }
+            .guide-cards {
+                margin: 8px 0 14px;
+            }
+            .guide-card {
+                padding: 8px;
+            }
+            .btn-cta {
+                padding: 13px 36px;
+                font-size: 1rem;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- HUD Skor & Tombol Audio -->
+    <div class="hud-top">
+        <div class="score-pill">
+            <div class="score-group">
+                <span class="score-label">Skor</span>
+                <span class="score-val" id="scoreDisplay">00000</span>
+            </div>
+            <div class="score-group">
+                <span class="score-label">Terbaik</span>
+                <span class="score-val best" id="highScoreDisplay">00000</span>
+            </div>
+        </div>
+
+        <button class="btn-icon" id="muteBtn" aria-label="Suara">
+            <svg id="iconAudioOn" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+            <svg id="iconAudioOff" style="display:none;" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <line x1="23" y1="9" x2="17" y2="15"></line>
+                <line x1="17" y1="9" x2="23" y2="15"></line>
+            </svg>
+        </button>
+    </div>
+
+    <!-- Kanvas Game -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Area Sentuh Layar Penuh (Kiri = Slide, Kanan = Lompat + Swipe) -->
+    <div class="touch-zones" id="touchZones">
+        <div class="zone-left" id="zoneLeft"></div>
+        <div class="zone-right" id="zoneRight"></div>
+    </div>
+
+    <!-- Tombol Visual Ibu Jari di Pojok Bawah -->
+    <div class="thumb-controls">
+        <button class="thumb-btn" id="btnSlide" aria-label="Slide">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 5v14M19 12l-7 7-7-7"/>
+            </svg>
+            <span>Slide</span>
+        </button>
+
+        <button class="thumb-btn" id="btnJump" aria-label="Lompat">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 19V5M5 12l7-7 7 7"/>
+            </svg>
+            <span>Lompat</span>
+        </button>
+    </div>
+
+    <!-- Layar Awal -->
+    <div class="overlay" id="startOverlay">
+        <h1 class="title-main">KAGE RUNNER</h1>
+        <p style="color:#cbd5e1; font-size:0.95rem; max-width:380px;">
+            Berlari melintasi atap desa ninja di bawah sinar bulan purnama!
+        </p>
+
+        <div class="guide-cards">
+            <div class="guide-card">
+                <strong>Sisi Kiri / Swipe ↓</strong>
+                <p>Tahan untuk <b>Slide</b> menghindari shuriken rendah</p>
+            </div>
+            <div class="guide-card">
+                <strong>Sisi Kanan / Swipe ↑</strong>
+                <p>Ketuk untuk <b>Lompat</b> (2x ketuk = <b>Salto</b>)</p>
+            </div>
+        </div>
+
+        <button class="btn-cta" id="startBtn">Mulai Lari</button>
+    </div>
+
+    <!-- Layar Game Over -->
+    <div class="overlay hidden" id="gameOverOverlay">
+        <h2 class="title-main" style="color:#f87171;">MISI GAGAL</h2>
+        <p id="deathText" style="color:#cbd5e1; font-size:0.95rem;">Kamu terkena jebakan musuh.</p>
+
+        <div class="stat-summary">
+            <div class="stat-col">
+                <small>Skor Akhir</small>
+                <b id="finalScore">0</b>
+            </div>
+            <div class="stat-col">
+                <small>Skor Terbaik</small>
+                <b id="finalHighScore" style="color:#fbbf24;">0</b>
+            </div>
+        </div>
+
+        <button class="btn-cta" id="restartBtn">Main Lagi</button>
+    </div>
+
+    <script>
+        /**
+         * 1. SISTEM AUDIO PROSEDURAL (Web Audio API)
+         * Aktif otomatis pada interaksi sentuhan pertama di HP
+         */
+        class NinjaAudio {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            unlock() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+
+            jump(isDouble = false) {
+                if (this.muted) return;
+                this.unlock();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = isDouble ? 'triangle' : 'sine';
+                osc.frequency.setValueAtTime(isDouble ? 360 : 230, now);
+                osc.frequency.exponentialRampToValueAtTime(isDouble ? 720 : 510, now + 0.15);
+
+                gain.gain.setValueAtTime(0.16, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.16);
+            }
+
+            slide() {
+                if (this.muted) return;
+                this.unlock();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(220, now);
+                osc.frequency.exponentialRampToValueAtTime(85, now + 0.11);
+
+                gain.gain.setValueAtTime(0.12, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.12);
+            }
+
+            milestone() {
+                if (this.muted) return;
+                this.unlock();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now + i * 0.055);
+                    gain.gain.setValueAtTime(0.09, now + i * 0.055);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.055 + 0.14);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + i * 0.055);
+                    osc.stop(now + i * 0.055 + 0.14);
+                });
+            }
+
+            hit() {
+                if (this.muted) return;
+                this.unlock();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(145, now);
+                osc.frequency.exponentialRampToValueAtTime(32, now + 0.34);
+
+                gain.gain.setValueAtTime(0.24, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.35);
+            }
+        }
+
+        /**
+         * 2. INISIALISASI KANVAS & VARIABEL RESPONSIF MOBILE
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const audio = new NinjaAudio();
+
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        let roofY = height * 0.76;
+
+        let gameState = 'START'; // 'START' | 'PLAYING' | 'GAMEOVER'
+        let score = 0;
+        let highScore = parseInt(localStorage.getItem('kageRunnerMobileHigh') || '0', 10);
+        let baseSpeed = 6.2;
+        let gameSpeed = baseSpeed;
+        let frameCount = 0;
+        let lastTime = 0;
+        let shakeFrames = 0;
+        let lastMilestone = 0;
+
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const highScoreDisplay = document.getElementById('highScoreDisplay');
+        highScoreDisplay.textContent = String(highScore).padStart(5, '0');
+
+        function resizeScreen() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            width = window.innerWidth;
+            height = window.innerHeight;
+
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            // Posisi permukaan atap menyesuaikan orientasi Portrait atau Landscape HP
+            const isPortrait = height > width;
+            roofY = isPortrait ? Math.round(height * 0.72) : Math.round(height * 0.78);
+
+            if (ninja) {
+                ninja.x = isPortrait ? Math.max(54, width * 0.16) : Math.max(85, width * 0.14);
+                ninja.groundY = roofY;
+                if (ninja.y > roofY) ninja.y = roofY;
+            }
+        }
+
+        /**
+         * 3. EFEK PARTIKEL (Sakura, Asap Ninja, Debu Atap)
+         */
+        class Particle {
+            constructor(x, y, kind = 'sakura') {
+                this.x = x;
+                this.y = y;
+                this.kind = kind;
+                if (kind === 'sakura') {
+                    this.vx = -(Math.random() * 1.8 + 1.2);
+                    this.vy = Math.random() * 1.1 + 0.5;
+                    this.size = Math.random() * 4 + 3;
+                    this.angle = Math.random() * Math.PI * 2;
+                    this.spin = (Math.random() - 0.5) * 0.08;
+                    this.alpha = Math.random() * 0.45 + 0.4;
+                } else if (kind === 'smoke') {
+                    this.vx = (Math.random() - 0.5) * 4.5;
+                    this.vy = (Math.random() - 0.5) * 4.5 - 1;
+                    this.size = Math.random() * 10 + 6;
+                    this.alpha = 0.85;
+                    this.decay = 0.032;
+                } else {
+                    this.vx = -gameSpeed * 0.4 + (Math.random() - 0.5) * 2;
+                    this.vy = -Math.random() * 1.5;
+                    this.size = Math.random() * 3.5 + 2;
+                    this.alpha = 0.55;
+                    this.decay = 0.045;
+                }
+            }
+
+            update(dt) {
+                if (this.kind === 'sakura') {
+                    const wind = gameState === 'PLAYING' ? gameSpeed * 0.25 : 0.8;
+                    this.x += (this.vx - wind) * dt;
+                    this.y += (this.vy + Math.sin(frameCount * 0.05 + this.x * 0.01) * 0.35) * dt;
+                    this.angle += this.spin * dt;
+                    if (this.x < -20 || this.y > height) {
+                        this.x = width + Math.random() * 80;
+                        this.y = Math.random() * (roofY * 0.85);
+                    }
+                } else {
+                    this.x += this.vx * dt;
+                    this.y += this.vy * dt;
+                    this.alpha -= this.decay * dt;
+                    this.size *= 0.97;
+                }
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, this.alpha);
+                if (this.kind === 'sakura') {
+                    ctx.translate(this.x, this.y);
+                    ctx.rotate(this.angle);
+                    ctx.fillStyle = '#fda4af';
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, this.size, this.size * 0.55, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (this.kind === 'smoke') {
+                    ctx.fillStyle = '#cbd5e1';
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.fillStyle = '#94a3b8';
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+        }
+
+        let particles = [];
+        function initSakura() {
+            particles = [];
+            const count = width < 600 ? 16 : 24;
+            for (let i = 0; i < count; i++) {
+                particles.push(new Particle(Math.random() * width, Math.random() * roofY, 'sakura'));
+            }
+        }
+
+        function spawnSmoke(x, y, count = 8) {
+            for (let i = 0; i < count; i++) {
+                particles.push(new Particle(x, y, 'smoke'));
+            }
+        }
+
+        /**
+         * 4. LATAR BELAKANG DESA NINJA JEPANG (Parallax Berlapis)
+         */
+        class NinjaVillageBG {
+            constructor() {
+                this.stars = Array.from({ length: 55 }, () => ({
+                    rx: Math.random(),
+                    ry: Math.random() * 0.55,
+                    r: Math.random() * 1.5 + 0.5,
+                    phase: Math.random() * Math.PI * 2
+                }));
+
+                this.farBuildings = [];
+                this.midBuildings = [];
+                this.tileOffset = 0;
+                this.lanternOffset = 0;
+                this.buildSkyline();
+            }
+
+            buildSkyline() {
+                let x = 0;
+                while (x < 2200) {
+                    const w = 110 + Math.random() * 80;
+                    const h = 65 + Math.random() * 60;
+                    this.farBuildings.push({ x, w, h, pagoda: Math.random() < 0.25 });
+                    x += w + 15 + Math.random() * 30;
+                }
+
+                x = 0;
+                while (x < 2200) {
+                    const w = 140 + Math.random() * 90;
+                    const h = 50 + Math.random() * 42;
+                    this.midBuildings.push({
+                        x, w, h,
+                        lantern: Math.random() < 0.7,
+                        shoji: Math.random() < 0.55
+                    });
+                    x += w + 22 + Math.random() * 35;
+                }
+            }
+
+            update(step) {
+                const move = gameState === 'PLAYING' ? step : 1.4;
+
+                this.farBuildings.forEach(b => b.x -= move * 0.22);
+                if (this.farBuildings[0].x + this.farBuildings[0].w < -60) {
+                    const first = this.farBuildings.shift();
+                    const last = this.farBuildings[this.farBuildings.length - 1];
+                    first.x = last.x + last.w + 18 + Math.random() * 28;
+                    this.farBuildings.push(first);
+                }
+
+                this.midBuildings.forEach(b => b.x -= move * 0.48);
+                if (this.midBuildings[0].x + this.midBuildings[0].w < -70) {
+                    const first = this.midBuildings.shift();
+                    const last = this.midBuildings[this.midBuildings.length - 1];
+                    first.x = last.x + last.w + 25 + Math.random() * 35;
+                    this.midBuildings.push(first);
+                }
+
+                this.tileOffset = (this.tileOffset + move) % 36;
+                this.lanternOffset = (this.lanternOffset + move) % 640;
+            }
+
+            draw(ctx) {
+                // Langit Malam Gradasi
+                const sky = ctx.createLinearGradient(0, 0, 0, roofY);
+                sky.addColorStop(0, '#060913');
+                sky.addColorStop(0.55, '#11192e');
+                sky.addColorStop(1, '#1e293b');
+                ctx.fillStyle = sky;
+                ctx.fillRect(0, 0, width, height);
+
+                // Bintang
+                this.stars.forEach(s => {
+                    const alpha = 0.35 + Math.sin(frameCount * 0.04 + s.phase) * 0.4;
+                    ctx.fillStyle = `rgba(248, 250, 252, ${alpha})`;
+                    ctx.beginPath();
+                    ctx.arc(s.rx * width, s.ry * roofY, s.r, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+
+                // Bulan Purnama Besar
+                const moonX = width * 0.76;
+                const moonY = roofY * 0.28;
+                const moonR = Math.max(32, Math.min(width, height) * 0.11);
+
+                const halo = ctx.createRadialGradient(moonX, moonY, moonR * 0.6, moonX, moonY, moonR * 2.7);
+                halo.addColorStop(0, 'rgba(254, 243, 199, 0.36)');
+                halo.addColorStop(1, 'rgba(254, 243, 199, 0)');
+                ctx.fillStyle = halo;
+                ctx.beginPath();
+                ctx.arc(moonX, moonY, moonR * 2.7, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#fef3c7';
+                ctx.beginPath();
+                ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Siluet Gunung Fuji Bersalju
+                const fujiX = width * 0.42;
+                const fujiPeakY = roofY * 0.34;
+                const fujiHalfW = Math.max(190, width * 0.38);
+
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.moveTo(fujiX - fujiHalfW, roofY);
+                ctx.quadraticCurveTo(fujiX - fujiHalfW * 0.35, roofY - (roofY - fujiPeakY) * 0.45, fujiX - 26, fujiPeakY);
+                ctx.lineTo(fujiX + 26, fujiPeakY);
+                ctx.quadraticCurveTo(fujiX + fujiHalfW * 0.35, roofY - (roofY - fujiPeakY) * 0.45, fujiX + fujiHalfW, roofY);
+                ctx.closePath();
+                ctx.fill();
+
+                // Puncak Salju Gunung Fuji
+                ctx.fillStyle = 'rgba(226, 232, 240, 0.24)';
+                ctx.beginPath();
+                ctx.moveTo(fujiX - 26, fujiPeakY);
+                ctx.lineTo(fujiX + 26, fujiPeakY);
+                ctx.lineTo(fujiX + 54, fujiPeakY + 34);
+                ctx.lineTo(fujiX + 24, fujiPeakY + 25);
+                ctx.lineTo(fujiX + 6, fujiPeakY + 38);
+                ctx.lineTo(fujiX - 18, fujiPeakY + 26);
+                ctx.lineTo(fujiX - 52, fujiPeakY + 33);
+                ctx.closePath();
+                ctx.fill();
+
+                // Siluet Pagoda & Desa Jauh
+                this.farBuildings.forEach(b => {
+                    const by = roofY - b.h;
+                    ctx.fillStyle = '#0b1120';
+                    ctx.fillRect(b.x + 10, by + 16, b.w - 20, b.h - 16);
+
+                    ctx.beginPath();
+                    ctx.moveTo(b.x - 6, by + 20);
+                    ctx.quadraticCurveTo(b.x + b.w / 2, by + 6, b.x + b.w + 6, by + 20);
+                    ctx.lineTo(b.x + b.w - 12, by + 3);
+                    ctx.lineTo(b.x + 12, by + 3);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    if (b.pagoda) {
+                        ctx.fillRect(b.x + 20, by - 20, b.w - 40, 24);
+                        ctx.beginPath();
+                        ctx.moveTo(b.x + 6, by - 14);
+                        ctx.quadraticCurveTo(b.x + b.w / 2, by - 24, b.x + b.w - 6, by - 14);
+                        ctx.lineTo(b.x + b.w - 18, by - 28);
+                        ctx.lineTo(b.x + 18, by - 28);
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.fillRect(b.x + b.w / 2 - 2, by - 44, 4, 18);
+                    }
+                });
+
+                // Rumah Desa Menengah + Lentera Merah (Chochin)
+                this.midBuildings.forEach(b => {
+                    const by = roofY - b.h;
+                    ctx.fillStyle = '#131d31';
+                    ctx.fillRect(b.x + 8, by + 14, b.w - 16, b.h - 14);
+
+                    if (b.shoji) {
+                        ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
+                        ctx.fillRect(b.x + 24, by + 22, 22, 18);
+                    }
+
+                    ctx.fillStyle = '#090e1a';
+                    ctx.beginPath();
+                    ctx.moveTo(b.x - 8, by + 18);
+                    ctx.quadraticCurveTo(b.x + b.w / 2, by + 4, b.x + b.w + 8, by + 18);
+                    ctx.lineTo(b.x + b.w - 14, by);
+                    ctx.lineTo(b.x + 14, by);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    if (b.lantern) {
+                        const lx = b.x + b.w - 14;
+                        const ly = by + 22 + Math.sin(frameCount * 0.06 + b.x) * 1.5;
+
+                        const lGlow = ctx.createRadialGradient(lx, ly + 5, 2, lx, ly + 5, 20);
+                        lGlow.addColorStop(0, 'rgba(239, 68, 68, 0.6)');
+                        lGlow.addColorStop(1, 'rgba(239, 68, 68, 0)');
+                        ctx.fillStyle = lGlow;
+                        ctx.beginPath();
+                        ctx.arc(lx, ly + 5, 20, 0, Math.PI * 2);
+                        ctx.fill();
+
+                        ctx.fillStyle = '#ef4444';
+                        ctx.beginPath();
+                        ctx.ellipse(lx, ly + 5, 4.5, 6.5, 0, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                });
+
+                // Atap Genteng Kawara Utama (Foreground)
+                const roofGrad = ctx.createLinearGradient(0, roofY, 0, height);
+                roofGrad.addColorStop(0, '#1e293b');
+                roofGrad.addColorStop(0.22, '#0f172a');
+                roofGrad.addColorStop(1, '#050810');
+                ctx.fillStyle = roofGrad;
+                ctx.fillRect(0, roofY, width, height - roofY);
+
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(0, roofY - 4, width, 6);
+
+                const tileW = 36;
+                for (let x = -this.tileOffset; x < width + tileW; x += tileW) {
+                    ctx.fillStyle = '#273549';
+                    ctx.beginPath();
+                    ctx.arc(x + tileW / 2, roofY + 8, tileW / 2 - 1, 0, Math.PI, false);
+                    ctx.fill();
+
+                    ctx.strokeStyle = '#070b14';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(x, roofY);
+                    ctx.lineTo(x, roofY + 26);
+                    ctx.stroke();
+
+                    ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.moveTo(x + 4, roofY - 2);
+                    ctx.lineTo(x + tileW - 4, roofY - 2);
+                    ctx.stroke();
+                }
+
+                // Balok Kayu Atap
+                ctx.fillStyle = '#151018';
+                ctx.fillRect(0, roofY + 28, width, 12);
+                for (let x = -this.tileOffset * 2; x < width + 72; x += 72) {
+                    ctx.fillStyle = '#291f2c';
+                    ctx.fillRect(x, roofY + 28, 18, 12);
+                }
+            }
+        }
+
+        /**
+         * 5. KARAKTER UTAMA: NINJA
+         */
+        class Ninja {
+            constructor(groundY) {
+                this.x = 75;
+                this.groundY = groundY;
+                this.y = groundY;
+                this.vy = 0;
+                this.gravity = 0.72;
+                this.jumpForce = -13.2;
+                this.doubleJumpForce = -11.6;
+
+                this.normalW = 34;
+                this.normalH = 56;
+                this.duckW = 48;
+                this.duckH = 28;
+
+                this.width = this.normalW;
+                this.height = this.normalH;
+
+                this.isGrounded = true;
+                this.jumpCount = 0;
+                this.isDucking = false;
+                this.flipAngle = 0;
+
+                this.scarf = [
+                    { x: this.x, y: this.y - 44 },
+                    { x: this.x - 12, y: this.y - 43 },
+                    { x: this.x - 24, y: this.y - 42 },
+                    { x: this.x - 36, y: this.y - 41 }
+                ];
+            }
+
+            reset() {
+                this.y = this.groundY;
+                this.vy = 0;
+                this.isGrounded = true;
+                this.jumpCount = 0;
+                this.isDucking = false;
+                this.flipAngle = 0;
+                this.width = this.normalW;
+                this.height = this.normalH;
+            }
+
+            jump() {
+                if (this.jumpCount < 2) {
+                    const isDouble = this.jumpCount === 1;
+                    this.vy = isDouble ? this.doubleJumpForce : this.jumpForce;
+                    this.isGrounded = false;
+                    this.isDucking = false;
+                    this.jumpCount++;
+                    audio.jump(isDouble);
+
+                    if (isDouble) {
+                        this.flipAngle = 0.12;
+                        spawnSmoke(this.x + 16, this.y - 12, 9);
+                    } else {
+                        spawnSmoke(this.x + 16, this.y, 5);
+                    }
+                }
+            }
+
+            setDuck(active) {
+                if (active && !this.isDucking) {
+                    if (!this.isGrounded) {
+                        this.vy += 6.5; // Fast-fall ke atap saat di udara
+                    } else {
+                        audio.slide();
+                    }
+                }
+                this.isDucking = active;
+            }
+
+            update(dt) {
+                if (this.isDucking && this.isGrounded) {
+                    this.width = this.duckW;
+                    this.height = this.duckH;
+                } else {
+                    this.width = this.normalW;
+                    this.height = this.normalH;
+                }
+
+                this.y += this.vy * dt;
+                if (this.y < this.groundY) {
+                    this.vy += this.gravity * dt;
+                    this.isGrounded = false;
+                } else {
+                    this.y = this.groundY;
+                    this.vy = 0;
+                    this.isGrounded = true;
+                    this.jumpCount = 0;
+                    this.flipAngle = 0;
+                }
+
+                if (this.jumpCount === 2 && !this.isGrounded) {
+                    this.flipAngle += 0.28 * dt;
+                }
+
+                if (this.isGrounded && gameState === 'PLAYING' && frameCount % 6 === 0) {
+                    particles.push(new Particle(this.x + 8, this.y - 2, 'dust'));
+                }
+
+                // Fisika Ikat Kepala Merah Berkibar
+                const hx = (this.isDucking && this.isGrounded) ? this.x + 28 : this.x + 14;
+                const hy = (this.isDucking && this.isGrounded) ? this.y - 20 : this.y - 44;
+                this.scarf[0].x = hx;
+                this.scarf[0].y = hy;
+
+                const wind = gameState === 'PLAYING' ? gameSpeed * 1.25 : 4;
+                for (let i = 1; i < this.scarf.length; i++) {
+                    const prev = this.scarf[i - 1];
+                    const curr = this.scarf[i];
+                    curr.x -= wind * 0.65 * dt;
+                    curr.y += Math.sin(frameCount * 0.26 + i * 1.2) * 1.7 * dt;
+
+                    const dx = curr.x - prev.x;
+                    const dy = curr.y - prev.y;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist > 11) {
+                        curr.x = prev.x + (dx / dist) * 11;
+                        curr.y = prev.y + (dy / dist) * 11;
+                    }
+                }
+            }
+
+            getHitbox() {
+                return {
+                    x: this.x + 6,
+                    y: this.y - this.height + 4,
+                    w: this.width - 12,
+                    h: this.height - 6
+                };
+            }
+
+            draw(ctx) {
+                // Kain Ikat Kepala Merah
+                ctx.save();
+                ctx.strokeStyle = '#ef4444';
+                ctx.lineWidth = 5;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.beginPath();
+                ctx.moveTo(this.scarf[0].x, this.scarf[0].y);
+                for (let i = 1; i < this.scarf.length; i++) {
+                    ctx.lineTo(this.scarf[i].x, this.scarf[i].y);
+                }
+                ctx.stroke();
+                ctx.restore();
+
+                ctx.save();
+                const cx = this.x + this.width / 2;
+                const cy = this.y - this.height / 2;
+
+                if (this.flipAngle > 0) {
+                    ctx.translate(cx, cy);
+                    ctx.rotate(this.flipAngle);
+                    ctx.translate(-cx, -cy);
+                }
+
+                if (this.isDucking && this.isGrounded) {
+                    // Pose Slide
+                    ctx.fillStyle = '#0f172a';
+                    ctx.beginPath();
+                    ctx.roundRect(this.x + 2, this.y - 24, 38, 18, 8);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#dc2626';
+                    ctx.fillRect(this.x + 14, this.y - 22, 6, 15);
+
+                    ctx.fillStyle = '#070b14';
+                    ctx.beginPath();
+                    ctx.arc(this.x + 36, this.y - 18, 11, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#ef4444';
+                    ctx.fillRect(this.x + 26, this.y - 23, 20, 4);
+                    ctx.fillStyle = '#fde047';
+                    ctx.fillRect(this.x + 38, this.y - 19, 6, 3);
+
+                    ctx.strokeStyle = '#070b14';
+                    ctx.lineWidth = 6;
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    ctx.moveTo(this.x + 10, this.y - 10);
+                    ctx.lineTo(this.x - 4, this.y - 3);
+                    ctx.stroke();
+                } else {
+                    // Pose Lari / Lompat
+                    const stride = this.isGrounded ? Math.sin(frameCount * 0.34) : 0.7;
+
+                    // Kaki Belakang
+                    ctx.strokeStyle = '#070b14';
+                    ctx.lineWidth = 6;
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    ctx.moveTo(this.x + 16, this.y - 22);
+                    ctx.lineTo(this.x + 16 - stride * 12, this.y - 4);
+                    ctx.stroke();
+
+                    // Badan
+                    ctx.fillStyle = '#111827';
+                    ctx.beginPath();
+                    ctx.roundRect(this.x + 8, this.y - 38, 20, 22, 6);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#dc2626';
+                    ctx.fillRect(this.x + 8, this.y - 24, 20, 4);
+
+                    // Katana di punggung
+                    ctx.strokeStyle = '#64748b';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.moveTo(this.x + 4, this.y - 46);
+                    ctx.lineTo(this.x + 24, this.y - 18);
+                    ctx.stroke();
+                    ctx.strokeStyle = '#ef4444';
+                    ctx.lineWidth = 4;
+                    ctx.beginPath();
+                    ctx.moveTo(this.x + 2, this.y - 49);
+                    ctx.lineTo(this.x + 7, this.y - 42);
+                    ctx.stroke();
+
+                    // Kaki Depan
+                    ctx.strokeStyle = '#1e293b';
+                    ctx.lineWidth = 6;
+                    ctx.beginPath();
+                    ctx.moveTo(this.x + 18, this.y - 22);
+                    ctx.lineTo(this.x + 18 + stride * 13, this.y - 3);
+                    ctx.stroke();
+
+                    // Kepala & Mata
+                    ctx.fillStyle = '#070b14';
+                    ctx.beginPath();
+                    ctx.arc(this.x + 20, this.y - 44, 11.5, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#ef4444';
+                    ctx.fillRect(this.x + 9, this.y - 50, 22, 4.5);
+
+                    ctx.fillStyle = '#fde047';
+                    ctx.beginPath();
+                    ctx.moveTo(this.x + 21, this.y - 45);
+                    ctx.lineTo(this.x + 29, this.y - 46);
+                    ctx.lineTo(this.x + 28, this.y - 42.5);
+                    ctx.lineTo(this.x + 21, this.y - 43);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    // Tangan
+                    ctx.strokeStyle = '#1e293b';
+                    ctx.lineWidth = 5;
+                    ctx.beginPath();
+                    ctx.moveTo(this.x + 18, this.y - 34);
+                    ctx.lineTo(this.x + 28 - stride * 6, this.y - 28);
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+            }
+        }
+
+        /**
+         * 6. RINTANGAN DESA NINJA (Darat & Udara)
+         */
+        class Obstacle {
+            constructor(x, roofY, speedFactor) {
+                this.x = x;
+                const pool = score < 120
+                    ? ['toro', 'barrel', 'makibishi']
+                    : ['toro', 'barrel', 'makibishi', 'shuriken', 'crow'];
+                this.type = pool[Math.floor(Math.random() * pool.length)];
+
+                if (this.type === 'toro') {
+                    this.w = 32;
+                    this.h = 48;
+                    this.y = roofY - this.h;
+                    this.bonusSpeed = 0;
+                    this.label = 'Lentera Batu (Toro)';
+                } else if (this.type === 'barrel') {
+                    this.w = 36;
+                    this.h = 42;
+                    this.y = roofY - this.h;
+                    this.bonusSpeed = 0;
+                    this.label = 'Tong Kayu';
+                } else if (this.type === 'makibishi') {
+                    this.w = 54;
+                    this.h = 22;
+                    this.y = roofY - this.h;
+                    this.bonusSpeed = 0;
+                    this.label = 'Ranjau Paku (Makibishi)';
+                } else if (this.type === 'shuriken') {
+                    this.w = 34;
+                    this.h = 34;
+                    this.y = roofY - 64; // Posisi tepat setinggi kepala ninja, aman jika slide!
+                    this.bonusSpeed = 2.0 * speedFactor;
+                    this.label = 'Shuriken Terbang';
+                } else {
+                    this.w = 40;
+                    this.h = 28;
+                    this.y = roofY - 94; // Terbang tinggi, aman jika slide atau lari biasa
+                    this.bonusSpeed = 1.6 * speedFactor;
+                    this.label = 'Gagak Pengintai';
+                }
+            }
+
+            update(step) {
+                this.x -= (step + this.bonusSpeed);
+            }
+
+            getHitbox() {
+                return {
+                    x: this.x + 4,
+                    y: this.y + 4,
+                    w: this.w - 8,
+                    h: this.h - 6
+                };
+            }
+
+            draw(ctx) {
+                ctx.save();
+                if (this.type === 'toro') {
+                    ctx.fillStyle = '#64748b';
+                    ctx.fillRect(this.x + 4, this.y + this.h - 8, 24, 8);
+                    ctx.fillRect(this.x + 11, this.y + 18, 10, 22);
+                    ctx.fillStyle = '#475569';
+                    ctx.fillRect(this.x + 6, this.y + 8, 20, 12);
+                    ctx.fillStyle = '#fbbf24';
+                    ctx.fillRect(this.x + 11, this.y + 11, 10, 6);
+                    ctx.fillStyle = '#94a3b8';
+                    ctx.beginPath();
+                    ctx.moveTo(this.x, this.y + 9);
+                    ctx.lineTo(this.x + 16, this.y);
+                    ctx.lineTo(this.x + 32, this.y + 9);
+                    ctx.closePath();
+                    ctx.fill();
+                } else if (this.type === 'barrel') {
+                    ctx.fillStyle = '#78350f';
+                    ctx.beginPath();
+                    ctx.roundRect(this.x + 2, this.y, this.w - 4, this.h, 6);
+                    ctx.fill();
+                    ctx.strokeStyle = '#451a03';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(this.x + 12, this.y);
+                    ctx.lineTo(this.x + 12, this.y + this.h);
+                    ctx.moveTo(this.x + 24, this.y);
+                    ctx.lineTo(this.x + 24, this.y + this.h);
+                    ctx.stroke();
+                    ctx.fillStyle = '#334155';
+                    ctx.fillRect(this.x + 1, this.y + 8, this.w - 2, 4);
+                    ctx.fillRect(this.x + 1, this.y + this.h - 12, this.w - 2, 4);
+                } else if (this.type === 'makibishi') {
+                    const step = this.w / 3;
+                    for (let i = 0; i < 3; i++) {
+                        const sx = this.x + i * step;
+                        ctx.fillStyle = '#e2e8f0';
+                        ctx.beginPath();
+                        ctx.moveTo(sx + 2, this.y + this.h);
+                        ctx.lineTo(sx + step / 2, this.y);
+                        ctx.lineTo(sx + step - 2, this.y + this.h);
+                        ctx.closePath();
+                        ctx.fill();
+
+                        ctx.fillStyle = '#64748b';
+                        ctx.beginPath();
+                        ctx.moveTo(sx + step / 2, this.y);
+                        ctx.lineTo(sx + step - 2, this.y + this.h);
+                        ctx.lineTo(sx + step / 2, this.y + this.h);
+                        ctx.closePath();
+                        ctx.fill();
+                    }
+                } else if (this.type === 'shuriken') {
+                    const cx = this.x + this.w / 2;
+                    const cy = this.y + this.h / 2;
+
+                    ctx.strokeStyle = 'rgba(239, 68, 68, 0.4)';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(cx + 14, cy - 8);
+                    ctx.lineTo(cx + 42, cy - 8);
+                    ctx.moveTo(cx + 14, cy + 8);
+                    ctx.lineTo(cx + 38, cy + 8);
+                    ctx.stroke();
+
+                    ctx.translate(cx, cy);
+                    ctx.rotate(-frameCount * 0.36);
+
+                    ctx.fillStyle = '#f1f5f9';
+                    for (let i = 0; i < 4; i++) {
+                        ctx.rotate(Math.PI / 2);
+                        ctx.beginPath();
+                        ctx.moveTo(0, -4);
+                        ctx.lineTo(18, 0);
+                        ctx.lineTo(0, 4);
+                        ctx.closePath();
+                        ctx.fill();
+                    }
+                    ctx.fillStyle = '#ef4444';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 4, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    const cx = this.x + this.w / 2;
+                    const cy = this.y + this.h / 2 + Math.sin(frameCount * 0.2) * 3;
+                    const wing = Math.sin(frameCount * 0.35) * 12;
+
+                    ctx.fillStyle = '#070b14';
+                    ctx.beginPath();
+                    ctx.ellipse(cx, cy, 16, 8, -0.1, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#94a3b8';
+                    ctx.beginPath();
+                    ctx.moveTo(cx - 14, cy - 2);
+                    ctx.lineTo(cx - 23, cy + 1);
+                    ctx.lineTo(cx - 14, cy + 4);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.fillStyle = '#ef4444';
+                    ctx.beginPath();
+                    ctx.arc(cx - 10, cy - 2, 2.2, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.strokeStyle = '#1e293b';
+                    ctx.lineWidth = 4;
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    ctx.moveTo(cx, cy - 2);
+                    ctx.quadraticCurveTo(cx + 4, cy - 14 + wing, cx + 14, cy - 8 + wing);
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+        }
+
+        /**
+         * 7. PENGATURAN GAMEPLAY & LOOP UTAMA
+         */
+        const bg = new NinjaVillageBG();
+        const ninja = new Ninja(roofY);
+        let obstacles = [];
+        let spawnTimer = 65;
+
+        resizeScreen();
+        initSakura();
+
+        function updateScoreUI() {
+            const val = Math.floor(score);
+            scoreDisplay.textContent = String(val).padStart(5, '0');
+            if (val > highScore) {
+                highScore = val;
+                highScoreDisplay.textContent = String(highScore).padStart(5, '0');
+                localStorage.setItem('kageRunnerMobileHigh', highScore.toString());
+            }
+        }
+
+        function startGame() {
+            audio.unlock();
+            document.getElementById('startOverlay').classList.add('hidden');
+            document.getElementById('gameOverOverlay').classList.add('hidden');
+            score = 0;
+            lastMilestone = 0;
+            gameSpeed = baseSpeed;
+            obstacles = [];
+            spawnTimer = 60;
+            ninja.reset();
+            spawnSmoke(ninja.x + 15, ninja.y - 25, 12);
+            updateScoreUI();
+            gameState = 'PLAYING';
+        }
+
+        function endGame(reason) {
+            gameState = 'GAMEOVER';
+            audio.hit();
+            shakeFrames = 14;
+            spawnSmoke(ninja.x + 15, ninja.y - 25, 16);
+
+            document.getElementById('finalScore').textContent = Math.floor(score);
+            document.getElementById('finalHighScore').textContent = highScore;
+            document.getElementById('deathText').textContent = `Kamu terkena ${reason}!`;
+
+            setTimeout(() => {
+                document.getElementById('gameOverOverlay').classList.remove('hidden');
+            }, 320);
+        }
+
+        function checkHit(a, b) {
+            return (
+                a.x < b.x + b.w &&
+                a.x + a.w > b.x &&
+                a.y < b.y + b.h &&
+                a.y + a.h > b.y
+            );
+        }
+
+        function loop(timestamp) {
+            requestAnimationFrame(loop);
+
+            if (!lastTime) lastTime = timestamp;
+            const dt = Math.min((timestamp - lastTime) / 16.67, 2.2);
+            lastTime = timestamp;
+            frameCount++;
+
+            ctx.save();
+            if (shakeFrames > 0) {
+                ctx.translate((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10);
+                shakeFrames--;
+            }
+
+            const step = gameSpeed * dt;
+            bg.update(step);
+            bg.draw(ctx);
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                particles[i].update(dt);
+                particles[i].draw(ctx);
+                if (particles[i].kind !== 'sakura' && particles[i].alpha <= 0) {
+                    particles.splice(i, 1);
+                }
+            }
+
+            if (gameState === 'PLAYING') {
+                score += 0.18 * dt * (gameSpeed / baseSpeed);
+                gameSpeed = Math.min(15.2, baseSpeed + Math.floor(score / 120) * 0.42);
+                updateScoreUI();
+
+                const milestone = Math.floor(score / 500);
+                if (milestone > lastMilestone) {
+                    lastMilestone = milestone;
+                    audio.milestone();
+                }
+
+                ninja.update(dt);
+
+                spawnTimer -= dt;
+                if (spawnTimer <= 0) {
+                    obstacles.push(new Obstacle(width + 40, roofY, gameSpeed / baseSpeed));
+                    const minGap = Math.max(44, 78 - gameSpeed * 2.1);
+                    const maxGap = Math.max(76, 128 - gameSpeed * 2.4);
+                    spawnTimer = minGap + Math.random() * (maxGap - minGap);
+                }
+
+                const nBox = ninja.getHitbox();
+                for (let i = obstacles.length - 1; i >= 0; i--) {
+                    const obs = obstacles[i];
+                    obs.update(step);
+                    obs.draw(ctx);
+
+                    if (checkHit(nBox, obs.getHitbox())) {
+                        endGame(obs.label);
+                    }
+
+                    if (obs.x + obs.w < -60) {
+                        obstacles.splice(i, 1);
+                    }
+                }
+            } else {
+                obstacles.forEach(obs => obs.draw(ctx));
+                if (gameState === 'START') ninja.update(dt);
+            }
+
+            ninja.draw(ctx);
+            ctx.restore();
+        }
+
+        /**
+         * 8. KONTROL SENTUH MOBILE (Zona Layar + Tombol Ibu Jari + Swipe) & KEYBOARD
+         */
+        const btnJump = document.getElementById('btnJump');
+        const btnSlide = document.getElementById('btnSlide');
+        const zoneLeft = document.getElementById('zoneLeft');
+        const zoneRight = document.getElementById('zoneRight');
+
+        function startSlide(e) {
+            if (e) e.preventDefault();
+            audio.unlock();
+            btnSlide.classList.add('active');
+            if (gameState === 'PLAYING') ninja.setDuck(true);
+        }
+
+        function stopSlide(e) {
+            if (e) e.preventDefault();
+            btnSlide.classList.remove('active');
+            ninja.setDuck(false);
+        }
+
+        function triggerJump(e) {
+            if (e) e.preventDefault();
+            audio.unlock();
+            btnJump.classList.add('active');
+            setTimeout(() => btnJump.classList.remove('active'), 120);
+
+            if (gameState === 'PLAYING') {
+                ninja.jump();
+            }
+        }
+
+        // Kontrol Tombol Visual Pojok Bawah
+        btnSlide.addEventListener('pointerdown', startSlide);
+        btnSlide.addEventListener('pointerup', stopSlide);
+        btnSlide.addEventListener('pointercancel', stopSlide);
+        btnSlide.addEventListener('pointerleave', stopSlide);
+
+        btnJump.addEventListener('pointerdown', triggerJump);
+
+        // Kontrol Zona Layar Penuh (Kiri = Slide, Kanan = Lompat) + Deteksi Swipe
+        let touchStartY = 0;
+        let swipeHandled = false;
+
+        zoneLeft.addEventListener('pointerdown', (e) => {
+            touchStartY = e.clientY;
+            swipeHandled = false;
+            startSlide(e);
+        });
+        zoneLeft.addEventListener('pointerup', stopSlide);
+        zoneLeft.addEventListener('pointercancel', stopSlide);
+
+        zoneRight.addEventListener('pointerdown', (e) => {
+            touchStartY = e.clientY;
+            swipeHandled = false;
+            triggerJump(e);
+        });
+
+        // Gesture Swipe Atas (Lompat) & Swipe Bawah (Slide) di seluruh area sentuh
+        document.getElementById('touchZones').addEventListener('pointermove', (e) => {
+            if (gameState !== 'PLAYING' || swipeHandled) return;
+            const dy = e.clientY - touchStartY;
+
+            if (dy < -32) {
+                // Swipe ke atas -> Lompat
+                swipeHandled = true;
+                stopSlide();
+                ninja.jump();
+            } else if (dy > 32) {
+                // Swipe ke bawah -> Slide
+                swipeHandled = true;
+                startSlide();
+            }
+        });
+
+        document.getElementById('touchZones').addEventListener('pointerup', () => {
+            if (swipeHandled) stopSlide();
+        });
+
+        // Tombol Mulai & Main Lagi
+        document.getElementById('startBtn').addEventListener('click', startGame);
+        document.getElementById('restartBtn').addEventListener('click', startGame);
+
+        // Tombol Mute Audio
+        const muteBtn = document.getElementById('muteBtn');
+        const iconAudioOn = document.getElementById('iconAudioOn');
+        const iconAudioOff = document.getElementById('iconAudioOff');
+        muteBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isMuted = audio.toggleMute();
+            iconAudioOn.style.display = isMuted ? 'none' : 'block';
+            iconAudioOff.style.display = isMuted ? 'block' : 'none';
+        });
+
+        // Dukungan Keyboard PC
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+                e.preventDefault();
+                if (gameState === 'START' || gameState === 'GAMEOVER') startGame();
+                else triggerJump();
+            } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+                e.preventDefault();
+                startSlide();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+                stopSlide();
+            }
+        });
+
+        // Responsif saat rotasi HP (Portrait <-> Landscape)
+        window.addEventListener('resize', resizeScreen);
+
+        window.onload = () => {
+            resizeScreen();
+            requestAnimationFrame(loop);
+        };
+    </script>
+</body>
+</html>
+```
